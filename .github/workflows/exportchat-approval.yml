@@ -1,0 +1,23 @@
+name: ExportChat approval page
+on:
+  push:
+    paths:
+      - 'exportchat-login/**'
+      - '.github/tests/test_exportchat_approval.py'
+      - '.github/workflows/exportchat-approval.yml'
+  pull_request:
+    paths:
+      - 'exportchat-login/**'
+permissions:
+  contents: read
+jobs:
+  chromium:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Test the approval flow in Chrome
+        run: |
+          python3 -m venv "$RUNNER_TEMP/approval-tests"
+          "$RUNNER_TEMP/approval-tests/bin/pip" install --disable-pip-version-check playwright==1.56.0
+          CHROME_BIN="$(command -v google-chrome)" "$RUNNER_TEMP/approval-tests/bin/python" .github/tests/test_exportchat_approval.py

@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="referrer" content="no-referrer">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; form-action https://nrievrmmrlxrfnftscos.supabase.co; base-uri 'none'; object-src 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; frame-src 'self' https://nrievrmmrlxrfnftscos.supabase.co; form-action 'self' https://nrievrmmrlxrfnftscos.supabase.co; base-uri 'none'; object-src 'none'">
   <title>Confirm access — ExportChat Pro</title>
   <style>
     :root{font-family:Inter,ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color:#19332a;background:#f4f8f6}
@@ -18,6 +18,9 @@
     p{font-size:15px;line-height:1.6;color:#334b42;margin:0 0 16px}
     .muted{color:#667d74;font-size:14px}
     button{width:100%;border:0;border-radius:12px;background:#087f5b;color:#fff;font-size:15px;font-weight:750;padding:14px 18px;cursor:pointer;box-shadow:0 6px 16px rgba(8,127,91,.18)}
+    button:disabled{cursor:wait;opacity:.8}
+    a{color:#07684e;font-weight:650} a:focus-visible{outline:2px solid currentColor;outline-offset:3px}
+    .support{margin:24px 0 0;font-size:14px}
     button:hover{background:#076c4e}
     button:focus-visible{outline:3px solid rgba(8,127,91,.25);outline-offset:3px}
     .footnote{font-size:12.5px;color:#71877e;margin-top:18px;margin-bottom:0}
@@ -28,80 +31,119 @@
   </style>
 </head>
 <body>
-  <main class="card" aria-live="polite">
+  <main class="card">
     <div class="brand">
       <div class="icon" aria-hidden="true">E</div>
       <div>
         <div class="eyebrow">ExportChat</div>
-        <h1 id="title">Confirm Pro access</h1>
+        <h1 id="title" tabindex="-1">Approve your sign-in</h1>
       </div>
     </div>
 
+    <noscript><p>Turn on JavaScript in this browser, then reopen the link in your approval email.</p></noscript>
     <section id="confirm" hidden>
-      <p>Confirm this sign-in to activate <strong>ExportChat Pro</strong> in the browser where you requested access.</p>
-      <p class="muted">This link is valid for 10 minutes and can only be used once.</p>
-      <form method="post" action="https://nrievrmmrlxrfnftscos.supabase.co/functions/v1/approve-login">
+      <p>Did you just ask to sign in to <strong>ExportChat Pro</strong>? Select the button to approve access in the browser where you started.</p>
+      <form method="post" target="approval-result" action="https://nrievrmmrlxrfnftscos.supabase.co/functions/v1/approve-login">
         <input id="token" type="hidden" name="token">
-        <button type="submit">Confirm access on this computer</button>
+        <button type="submit">Confirm my sign-in</button>
       </form>
-      <p class="footnote">If you did not request this sign-in, close this page. Nothing changes until you click confirm.</p>
+      <p id="guidance" class="footnote">This link works once and expires after 10 minutes. If you didn’t request it, you can close this tab.</p>
+      <p id="progress" role="status"></p>
     </section>
 
     <section id="result" hidden>
-      <div id="badge" class="status" aria-hidden="true">✓</div>
+      <div id="badge" class="status" aria-hidden="true"></div>
       <p id="message"></p>
       <p id="hint" class="muted"></p>
     </section>
+    <p class="support"><a href="https://exportchat-license-ui.netlify.app/support/" target="_blank" rel="noopener noreferrer">Get help with activation</a></p>
   </main>
 
   <script>
   (() => {
     'use strict';
-    const params = new URLSearchParams(location.search);
-    const fragment = new URLSearchParams(location.hash.replace(/^#/, ''));
-    const rawToken = fragment.get('token') || params.get('token') || '';
-    const state = (params.get('state') || '').toLowerCase();
-    const title = document.getElementById('title');
-    const confirm = document.getElementById('confirm');
-    const result = document.getElementById('result');
-    const token = document.getElementById('token');
-    const badge = document.getElementById('badge');
-    const message = document.getElementById('message');
-    const hint = document.getElementById('hint');
-
-    if (rawToken || state || location.hash) history.replaceState({}, document.title, location.pathname);
-
-    function showResult(heading, body, secondary, ok) {
-      title.textContent = heading;
-      message.textContent = body;
-      hint.textContent = secondary || '';
-      badge.textContent = ok ? '✓' : '!';
-      badge.classList.toggle('error', !ok);
-      result.hidden = false;
-    }
-
-    if (state) {
-      const states = {
-        approved: ['Access confirmed','Your ExportChat Pro access was confirmed successfully.','Return to WhatsApp Web. ExportChat should finish activation automatically.',true],
-        consumed: ['Access already confirmed','This sign-in link has already been used.','Return to ExportChat to continue.',true],
-        expired: ['Link expired','This sign-in link has expired.','Return to ExportChat and request a new link.',false],
-        inactive: ['Access unavailable','No active ExportChat Pro entitlement was found.','Make sure you are using the same email associated with your Pro access.',false],
-        invalid: ['Invalid link','This sign-in link is not valid.','Return to ExportChat and request a new link.',false],
-        error: ['Could not confirm access','The service could not complete this authorization.','Request a new sign-in link from ExportChat.',false],
-        method: ['Invalid request','This request could not be processed.','Return to ExportChat and request a new link.',false]
-      };
-      const s = states[state] || states.error;
-      showResult(s[0],s[1],s[2],s[3]);
+    const url = new URL(location.href);
+    const queryState = url.searchParams.get('state');
+    const token = new URLSearchParams(url.hash.slice(1)).get('token') || url.searchParams.get('token');
+    // The returned page relays only a result, never a sign-in token.
+    if (window.parent !== window) {
+      if (queryState) parent.postMessage({type: 'exportchat-approval-result', state: queryState}, location.origin);
       return;
     }
 
-    if (rawToken.length >= 20 && rawToken.length <= 512) {
-      token.value = rawToken;
-      confirm.hidden = false;
+    const resume = token ? null : history.state?.approvalState;
+    history.replaceState(null, '', url.pathname);
+    const byId = id => document.getElementById(id);
+    const form = document.querySelector('form');
+    const button = form.querySelector('button');
+    let frame;
+    let sent = false;
+    let timer;
+    const returnToTab = 'Go back to the ExportChat Pro tab where you entered your email. When the badge says Pro, you can close this tab and use ExportChat in WhatsApp Web.';
+    const newLink = 'Go back to the ExportChat Pro tab, enter the email you used to pay and select “Send approval email”. Open the newest email.';
+    const outcomes = {
+      approved: ['Sign-in confirmed', 'You’ve approved access. Your extension will finish activating automatically.', returnToTab],
+      consumed: ['This link has already been used', 'Check the badge in your ExportChat Pro tab. If it says Pro, you’re ready to use ExportChat.', 'If it still says Free, select “Send approval email” and use the link in the newest email.'],
+      expired: ['This link has expired', 'You can request a fresh sign-in link.', newLink],
+      invalid: ['Open the link in your email', 'This link is incomplete or no longer valid.', newLink],
+      inactive: ['We couldn’t find Pro access', 'Check that the email you entered in ExportChat matches your payment receipt.', 'If it matches and your badge still says Free, contact support with your purchase email.'],
+      uncertain: ['Check your ExportChat tab', 'We haven’t received a confirmation on this page. Your request may already have gone through.', 'Return to the tab where you entered your email. If the badge says Pro, you’re done. If it still says Free, check your connection and request a new approval email.'],
+      error: ['We couldn’t confirm your sign-in', 'Return to your ExportChat Pro tab and check the badge. If it says Pro, you’re ready.', 'If it still says Free, request a new approval email. If this keeps happening, contact support.']
+    };
+
+    function showResult(state) {
+      clearTimeout(timer);
+      const key = Object.hasOwn(outcomes, state) ? state : 'error';
+      const [heading, message, hint] = outcomes[key];
+      history.replaceState({approvalState: key}, '', url.pathname);
+      byId('confirm').hidden = true;
+      byId('title').textContent = heading;
+      document.title = heading + ' — ExportChat Pro';
+      byId('message').textContent = message;
+      byId('hint').textContent = hint;
+      const ok = key === 'approved';
+      const attention = !ok && key !== 'consumed' && key !== 'uncertain';
+      byId('badge').textContent = ok ? '✓' : attention ? '!' : 'i';
+      byId('badge').classList.toggle('error', attention);
+      byId('result').hidden = false;
+      byId('title').focus();
+    }
+
+    if (queryState || resume || !token || token.length < 20 || token.length > 512) {
+      showResult(queryState || resume || 'invalid');
       return;
     }
 
-    showResult('Invalid link','The confirmation token is missing or incomplete.','Return to ExportChat and request a new sign-in link.',false);
+    byId('token').value = token;
+    byId('confirm').hidden = false;
+    // Keep the visible card available even when a network error interrupts the POST.
+    frame = document.createElement('iframe');
+    frame.name = form.target;
+    frame.hidden = true;
+    frame.title = 'Sign-in response';
+    document.body.append(frame);
+    window.addEventListener('message', event => {
+      if (!sent || event.origin !== location.origin || event.source !== frame.contentWindow ||
+          event.data?.type !== 'exportchat-approval-result' || typeof event.data.state !== 'string') return;
+      sent = false;
+      showResult(event.data.state);
+      frame.remove();
+    });
+    form.addEventListener('submit', event => {
+      if (sent) { event.preventDefault(); return; }
+      if (!navigator.onLine) {
+        event.preventDefault();
+        byId('progress').textContent = 'You appear to be offline. Reconnect, then select “Confirm my sign-in” again.';
+        return;
+      }
+      sent = true;
+      history.replaceState({approvalState: 'uncertain'}, '', url.pathname);
+      button.disabled = true;
+      button.textContent = 'Confirming…';
+      byId('guidance').hidden = true;
+      byId('progress').textContent = 'Please keep this tab open while we confirm your sign-in.';
+      timer = setTimeout(() => showResult('uncertain'), 15000);
+    });
   })();
   </script>
 </body>
