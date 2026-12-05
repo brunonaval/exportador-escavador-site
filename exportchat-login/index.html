@@ -71,6 +71,9 @@
       return;
     }
 
+    window.addEventListener('hashchange', () => {
+      if (new URLSearchParams(location.hash.slice(1)).has('token')) location.reload();
+    });
     const resume = token ? null : history.state?.approvalState;
     history.replaceState(null, '', url.pathname);
     const byId = id => document.getElementById(id);

@@ -46,7 +46,9 @@ try:
         browser = pw.chromium.launch(executable_path=os.getenv("CHROME_BIN") or None)
         context = browser.new_context(viewport={"width": 360, "height": 680})
         page = context.new_page()
+        page.on("pageerror", lambda e: print("Page error:", e, flush=True))
         def start():
+            print("Testing:", state, flush=True)
             page.goto(site + "/#token=" + TOKEN)
             expect(page.get_by_role("button")).to_be_visible()
             assert TOKEN not in page.url
@@ -77,6 +79,7 @@ try:
         expect(page.get_by_role("button", name="Confirming…")).to_be_disabled()
         expect(page.get_by_role("heading", name="Check your ExportChat tab")).to_be_visible(timeout=20000)
         assert len(posts) == before + 1
+        page.goto("about:blank")
         page.goto(site + "/")
         expect(page.get_by_role("heading", name="Open the link in your email")).to_be_visible()
         browser.close()
