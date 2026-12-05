@@ -26,7 +26,11 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         posts.append(parse_qs(self.rfile.read(int(self.headers["Content-Length"])).decode()))
         if state == "lost":
-            self.connection.close()
+            self.send_response(200)
+            self.send_header("Content-Length", "1000")
+            self.end_headers()
+            self.wfile.write(b"partial")
+            self.close_connection = True
             return
         self.send_response(303)
         self.send_header("Location", site + "/?state=" + state)
@@ -87,3 +91,39 @@ try:
 finally:
     front.shutdown()
     back.shutdown()
+
+# On main, check the hosted HTML and its real framing headers. Only the approval
+# POST is intercepted; no token or request is sent to the licensing service.
+if os.environ.get("CHECK_PUBLISHED_PAGE") == "1":
+    import time
+    import urllib.request
+    live = "https://brunonaval.github.io/exportador-escavador-site/exportchat-login/"
+    response_url = live + "?state=approved"
+    deadline = time.monotonic() + 300
+    while True:
+        try:
+            with urllib.request.urlopen(live + "?version=" + os.environ["GITHUB_SHA"] + "&check=" + str(int(time.time())), timeout=12) as response:
+                if response.read().decode().strip() == SOURCE.strip():
+                    break
+        except OSError:
+            pass
+        if time.monotonic() >= deadline:
+            raise AssertionError("GitHub Pages has not served the tested version yet")
+        time.sleep(5)
+
+    with sync_playwright() as pw:
+        browser = pw.chromium.launch(executable_path=os.getenv("CHROME_BIN") or None)
+        page = browser.new_page()
+        sent = []
+        def respond(route):
+            assert route.request.method == "POST"
+            assert parse_qs(route.request.post_data) == {"token": [TOKEN]}
+            sent.append(True)
+            route.fulfill(status=303, headers={"Location":response_url}, body="")
+        page.route(SERVICE + "/**", respond)
+        page.goto(live + "?check=" + os.environ["GITHUB_SHA"] + "#token=" + TOKEN)
+        page.get_by_role("button", name="Confirm my sign-in").click()
+        expect(page.get_by_role("heading", name="Sign-in confirmed")).to_be_visible(timeout=12000)
+        assert sent == [True]
+        browser.close()
+        print("Public confirmation page and same-tab return verified; licensing POST simulated.")

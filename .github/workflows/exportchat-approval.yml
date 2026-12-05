@@ -13,10 +13,12 @@ permissions:
 jobs:
   chromium:
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
+    timeout-minutes: 9
     steps:
       - uses: actions/checkout@v4
       - name: Test the approval flow in Chrome
+        env:
+          CHECK_PUBLISHED_PAGE: ${{ github.ref == 'refs/heads/main' && '1' || '0' }}
         run: |
           python3 -m venv "$RUNNER_TEMP/approval-tests"
           "$RUNNER_TEMP/approval-tests/bin/pip" install --disable-pip-version-check playwright==1.56.0
